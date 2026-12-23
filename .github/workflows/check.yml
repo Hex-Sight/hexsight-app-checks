@@ -6,7 +6,7 @@ on:
       computer:
         description: Which computer
         type: choice
-        options: [windows, mac]
+        options: [windows, macos-14, macos-15, macos-26]
         default: windows
 # Writing is for the "runs" branch: this run's lock, and its locked notes.
 permissions:
@@ -14,8 +14,8 @@ permissions:
 concurrency: check-${{ inputs.computer }}
 jobs:
   check:
-    runs-on: ${{ inputs.computer == 'mac' && 'macos-15' || 'windows-latest' }}
-    timeout-minutes: 25
+    runs-on: ${{ inputs.computer == 'windows' && 'windows-latest' || inputs.computer }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -34,7 +34,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: node check.mjs open app
         env:
-          BOXES: common ${{ inputs.computer }}
+          BOXES: common ${{ inputs.computer == 'windows' && 'windows' || 'mac' }}
       - run: node check.mjs run app
       # Locked with the same key, so they're no use to anyone else.
       - run: node check.mjs send notes.locked notes.locked
