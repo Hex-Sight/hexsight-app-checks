@@ -56,9 +56,13 @@ if(job==='lock'){
   const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:4096,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}})
   writeFileSync(at,publicKey);writeFileSync(mine,privateKey,{mode:0o600})
 }else if(job==='give')writeFileSync(to,publicEncrypt({key:readFileSync(at,'utf8'),padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},key()).toString('base64')+'\n')
-else if(job==='take'){
+else if(job==='send'){
+  const who={name:'HexSight',email:'355980009+Hex-Sight@users.noreply.github.com'}
+  let r;for(let i=0;i<5&&!r?.ok;i++){if(i)await new Promise(d=>setTimeout(d,3000));r=await fetch(there(to),{method:'PUT',headers:{...headers,accept:'application/vnd.github+json'},body:JSON.stringify({message:'Run '+GITHUB_RUN_ID+': '+to,branch:'runs',content:readFileSync(at).toString('base64'),author:who,committer:who})})}
+  if(!r.ok){console.log('::error::Not sent: '+r.status+' '+(await r.text()).slice(0,200));process.exitCode=1}
+}else if(job==='take'){
   let got
-  for(let i=0;i<120&&!got;i++){const r=await fetch(at,{headers:{accept:'application/vnd.github.raw+json',authorization:'Bearer '+process.env.GITHUB_TOKEN}}).catch(()=>null);if(r?.ok)got=await r.text();else await new Promise(d=>setTimeout(d,5000))}
+  for(let i=0;i<120&&!got;i++){const r=await fetch(there(at)+'?ref=runs',{headers}).catch(()=>null);if(r?.ok)got=await r.text();else await new Promise(d=>setTimeout(d,5000))}
   if(!got)throw Error('No key came')
   const k=privateDecrypt({key:readFileSync(mine,'utf8'),padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},Buffer.from(got.trim(),'base64')).toString('hex')
   rmSync(mine);console.log('::add-mask::'+k);appendFileSync(process.env.GITHUB_ENV,'BOX_KEY='+k+'\n')
