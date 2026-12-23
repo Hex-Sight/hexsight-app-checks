@@ -1,0 +1,49 @@
+// Opens the locked box, runs the checks inside it, and shows only what passed and what failed.
+//   node check.mjs lock FOLDER    makes box/ from a folder
+//   node check.mjs open FOLDER    puts the box's files into a folder
+//   node check.mjs run FOLDER     runs its checks and keeps the full notes locked, in notes.locked
+//   node check.mjs read FILE      reads those notes
+// BOX_KEY: 64 letters and digits (32 bytes in hex). It is never in this project.
+import {spawn} from 'node:child_process'
+import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto'
+import {existsSync,mkdirSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+const [,,job,at]=process.argv,PART=45e6
+const key=()=>{const k=process.env.BOX_KEY||'';if(!/^[\da-f]{64}$/.test(k))throw Error('BOX_KEY is missing');return Buffer.from(k,'hex')}
+// AES-256-GCM: 12 bytes that differ every time, 16 bytes that prove nothing was changed, then the locked data.
+const lock=data=>{const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key(),iv),body=Buffer.concat([c.update(data),c.final()]);return Buffer.concat([iv,c.getAuthTag(),body])}
+const unlock=all=>{const d=createDecipheriv('aes-256-gcm',key(),all.subarray(0,12),{authTagLength:16});d.setAuthTag(all.subarray(12,28));return Buffer.concat([d.update(all.subarray(28)),d.final()])}
+// The box: a list of names and sizes, then the files one after another.
+function files(dir,sub=''){return readdirSync(join(dir,sub),{withFileTypes:true}).flatMap(f=>f.isDirectory()?files(dir,sub+f.name+'/'):[sub+f.name]).sort()}
+if(job==='lock'){
+  for(const name of readdirSync(at)){
+    const dir=join(at,name),all=files(dir).map(f=>[f,readFileSync(join(dir,f))]),head=Buffer.from(JSON.stringify(all.map(([f,b])=>[f,b.length]))),size=Buffer.alloc(4)
+    size.writeUInt32BE(head.length)
+    const box=lock(Buffer.concat([size,head,...all.map(([,b])=>b)]))
+    rmSync(join('box',name),{recursive:true,force:true});mkdirSync(join('box',name),{recursive:true})
+    for(let i=0;i*PART<box.length;i++)writeFileSync(join('box',name,String(i).padStart(2,'0')),box.subarray(i*PART,(i+1)*PART))
+  }
+}else if(job==='open'){
+  for(const name of (process.env.BOXES||'').split(' ').filter(Boolean)){
+    const from=join('box',name),box=unlock(Buffer.concat(readdirSync(from).sort().map(f=>readFileSync(join(from,f))))),n=box.readUInt32BE(0)
+    let i=4+n
+    for(const [f,size] of JSON.parse(box.subarray(4,i))){
+      if(!/^[\w .\/-]+$/.test(f)||f.split('/').includes('..'))throw Error('Bad name in the box')
+      mkdirSync(join(at,f,'..'),{recursive:true});writeFileSync(join(at,f),box.subarray(i,i+size));i+=size
+    }
+  }
+  console.log('The box is open')
+}else if(job==='run'){
+  // The key is taken out of the way before anything from the box runs.
+  const k=key(),env={...process.env};delete env.BOX_KEY
+  const [cmd,...args]=process.platform==='win32'?['pwsh','-NoProfile','-File',join(at,'windows.ps1')]:['bash',join(at,'mac.sh')]
+  const child=spawn(cmd,args,{env,stdio:['ignore','pipe','pipe']});let notes='',line='',fails=0,passes=0
+  child.stdout.on('data',d=>{notes+=d;line+=d;const all=line.split(/\r?\n/);line=all.pop();for(const l of all)if(/^(ok {4}|FAIL {2}|== )/.test(l)){if(l[0]==='F')fails++;if(l[0]==='o')passes++;console.log(l.replace(/[A-Za-z]:\\\S.*|\/(Users|home|private|var)\/\S.*/,'...').slice(0,160))}})
+  child.stderr.on('data',d=>notes+=d)
+  child.on('close',code=>{
+    process.env.BOX_KEY=k.toString('hex');writeFileSync('notes.locked',lock(Buffer.from(notes)))
+    console.log(`\n${passes} passed, ${fails} failed`+(code&&!fails?', and the checks stopped early':''))
+    process.exitCode=code||fails||!passes?1:0
+  })
+}else if(job==='read'&&existsSync(at))process.stdout.write(unlock(readFileSync(at)))
+else throw Error('Use: check.mjs lock, open, run or read')

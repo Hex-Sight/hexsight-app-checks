@@ -1,0 +1,39 @@
+# Checks the HexSight app on a real Windows computer and a real Mac. Started by hand, never by a pull request.
+name: App check
+on:
+  workflow_dispatch:
+    inputs:
+      computer:
+        description: Which computer
+        type: choice
+        options: [windows, mac]
+        default: windows
+permissions:
+  contents: read
+concurrency: check
+jobs:
+  check:
+    runs-on: ${{ inputs.computer == 'mac' && 'macos-15' || 'windows-latest' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - run: node check.mjs open app
+        env:
+          BOX_KEY: ${{ secrets.BOX_KEY }}
+          BOXES: common ${{ inputs.computer }}
+      - run: node check.mjs run app
+        env:
+          BOX_KEY: ${{ secrets.BOX_KEY }}
+      # Locked with the same key, so it's no use to anyone else.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: notes
+          path: notes.locked
+          retention-days: 2
+          if-no-files-found: ignore
