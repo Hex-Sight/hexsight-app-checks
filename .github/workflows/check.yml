@@ -11,7 +11,7 @@ on:
 # Writing is for the "runs" branch: this run's lock, and its locked notes.
 permissions:
   contents: write
-concurrency: check
+concurrency: check-${{ inputs.computer }}
 jobs:
   check:
     runs-on: ${{ inputs.computer == 'mac' && 'macos-15' || 'windows-latest' }}
