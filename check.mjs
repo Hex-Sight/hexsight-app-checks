@@ -5,7 +5,8 @@
 //   node check.mjs read FILE      reads those notes
 //   node check.mjs hello FILE     makes a lock for this run only, and writes its open half to FILE
 //   node check.mjs give FILE OUT  puts the box's key inside that lock
-//   node check.mjs take ADDRESS   waits for it there and opens it. Only the computer that made the lock can.
+//   node check.mjs send FILE NAME puts a file on this project's "runs" branch, under this run's number
+//   node check.mjs take NAME      waits for a file there and opens it. Only the computer that made the lock can.
 // BOX_KEY: 64 letters and digits (32 bytes in hex). It is never in this project.
 import {spawn} from 'node:child_process'
 import {constants,createCipheriv,createDecipheriv,generateKeyPairSync,privateDecrypt,publicEncrypt,randomBytes} from 'node:crypto'
@@ -13,6 +14,8 @@ import {appendFileSync,existsSync,mkdirSync,readdirSync,readFileSync,rmSync,writ
 import {join} from 'node:path'
 const [,,job,at,to]=process.argv,PART=45e6
 const mine=join(process.env.RUNNER_TEMP||'.','mine.pem')
+const {GITHUB_API_URL,GITHUB_REPOSITORY,GITHUB_RUN_ID,GITHUB_TOKEN}=process.env,headers={accept:'application/vnd.github.raw+json',authorization:'Bearer '+GITHUB_TOKEN}
+const there=name=>`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/contents/${GITHUB_RUN_ID}/${name}`
 const key=()=>{const k=process.env.BOX_KEY||'';if(!/^[\da-f]{64}$/.test(k))throw Error('BOX_KEY is missing');return Buffer.from(k,'hex')}
 // AES-256-GCM: 12 bytes that differ every time, 16 bytes that prove nothing was changed, then the locked data.
 const lock=data=>{const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key(),iv),body=Buffer.concat([c.update(data),c.final()]);return Buffer.concat([iv,c.getAuthTag(),body])}
@@ -60,4 +63,4 @@ else if(job==='take'){
   const k=privateDecrypt({key:readFileSync(mine,'utf8'),padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},Buffer.from(got.trim(),'base64')).toString('hex')
   rmSync(mine);console.log('::add-mask::'+k);appendFileSync(process.env.GITHUB_ENV,'BOX_KEY='+k+'\n')
 }else if(job==='read'&&existsSync(at))process.stdout.write(unlock(readFileSync(at)))
-else throw Error('Use: check.mjs lock, open, run, read, hello, give or take')
+else throw Error('Use: check.mjs lock, open, run, read, hello, give, send or take')

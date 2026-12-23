@@ -8,8 +8,9 @@ on:
         type: choice
         options: [windows, mac]
         default: windows
+# Writing is for the "runs" branch: this run's lock, and its locked notes.
 permissions:
-  contents: read
+  contents: write
 concurrency: check
 jobs:
   check:
@@ -25,24 +26,18 @@ jobs:
       # The box's key isn't kept on GitHub. This computer makes a lock of its own, the key arrives inside it, and the
       # half that opens it never leaves this computer, which is wiped after the run.
       - run: node check.mjs hello hello.pem
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: hello
-          path: hello.pem
-          retention-days: 1
-      - run: node check.mjs take "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/$GITHUB_RUN_ID?ref=handoff"
-        shell: bash
+      - run: node check.mjs send hello.pem hello.pem
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: node check.mjs take key
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - run: node check.mjs open app
         env:
           BOXES: common ${{ inputs.computer }}
       - run: node check.mjs run app
-      # Locked with the same key, so it's no use to anyone else.
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      # Locked with the same key, so they're no use to anyone else.
+      - run: node check.mjs send notes.locked notes.locked
         if: always()
-        with:
-          name: notes
-          path: notes.locked
-          retention-days: 2
-          if-no-files-found: ignore
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
