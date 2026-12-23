@@ -22,13 +22,22 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+      # The box's key isn't kept on GitHub. This computer makes a lock of its own, the key arrives inside it, and the
+      # half that opens it never leaves this computer, which is wiped after the run.
+      - run: node check.mjs hello hello.pem
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hello
+          path: hello.pem
+          retention-days: 1
+      - run: node check.mjs take "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/$GITHUB_RUN_ID?ref=handoff"
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - run: node check.mjs open app
         env:
-          BOX_KEY: ${{ secrets.BOX_KEY }}
           BOXES: common ${{ inputs.computer }}
       - run: node check.mjs run app
-        env:
-          BOX_KEY: ${{ secrets.BOX_KEY }}
       # Locked with the same key, so it's no use to anyone else.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

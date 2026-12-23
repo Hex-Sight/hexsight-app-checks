@@ -3,12 +3,16 @@
 //   node check.mjs open FOLDER    puts the box's files into a folder
 //   node check.mjs run FOLDER     runs its checks and keeps the full notes locked, in notes.locked
 //   node check.mjs read FILE      reads those notes
+//   node check.mjs hello FILE     makes a lock for this run only, and writes its open half to FILE
+//   node check.mjs give FILE OUT  puts the box's key inside that lock
+//   node check.mjs take ADDRESS   waits for it there and opens it. Only the computer that made the lock can.
 // BOX_KEY: 64 letters and digits (32 bytes in hex). It is never in this project.
 import {spawn} from 'node:child_process'
-import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto'
-import {existsSync,mkdirSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {constants,createCipheriv,createDecipheriv,generateKeyPairSync,privateDecrypt,publicEncrypt,randomBytes} from 'node:crypto'
+import {appendFileSync,existsSync,mkdirSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
-const [,,job,at]=process.argv,PART=45e6
+const [,,job,at,to]=process.argv,PART=45e6
+const mine=join(process.env.RUNNER_TEMP||'.','mine.pem')
 const key=()=>{const k=process.env.BOX_KEY||'';if(!/^[\da-f]{64}$/.test(k))throw Error('BOX_KEY is missing');return Buffer.from(k,'hex')}
 // AES-256-GCM: 12 bytes that differ every time, 16 bytes that prove nothing was changed, then the locked data.
 const lock=data=>{const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key(),iv),body=Buffer.concat([c.update(data),c.final()]);return Buffer.concat([iv,c.getAuthTag(),body])}
@@ -45,5 +49,15 @@ if(job==='lock'){
     console.log(`\n${passes} passed, ${fails} failed`+(code&&!fails?', and the checks stopped early':''))
     process.exitCode=code||fails||!passes?1:0
   })
+}else if(job==='hello'){
+  const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:4096,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}})
+  writeFileSync(at,publicKey);writeFileSync(mine,privateKey,{mode:0o600})
+}else if(job==='give')writeFileSync(to,publicEncrypt({key:readFileSync(at,'utf8'),padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},key()).toString('base64')+'\n')
+else if(job==='take'){
+  let got
+  for(let i=0;i<120&&!got;i++){const r=await fetch(at,{headers:{accept:'application/vnd.github.raw+json',authorization:'Bearer '+process.env.GITHUB_TOKEN}}).catch(()=>null);if(r?.ok)got=await r.text();else await new Promise(d=>setTimeout(d,5000))}
+  if(!got)throw Error('No key came')
+  const k=privateDecrypt({key:readFileSync(mine,'utf8'),padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},Buffer.from(got.trim(),'base64')).toString('hex')
+  rmSync(mine);console.log('::add-mask::'+k);appendFileSync(process.env.GITHUB_ENV,'BOX_KEY='+k+'\n')
 }else if(job==='read'&&existsSync(at))process.stdout.write(unlock(readFileSync(at)))
-else throw Error('Use: check.mjs lock, open, run or read')
+else throw Error('Use: check.mjs lock, open, run, read, hello, give or take')
