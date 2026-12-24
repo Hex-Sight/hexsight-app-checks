@@ -9,9 +9,9 @@ on:
         options: [windows, macos-15, macos-26, macos-15-intel]
         default: windows
       file:
-        description: Mac only. Which download to check
+        description: Which download to check. practice and live go through every city
         type: choice
-        options: [zip, make, keep, final]
+        options: [zip, make, keep, final, practice, live]
         default: zip
 # Writing is for the "runs" branch: this run's lock, and its locked notes.
 permissions:
@@ -39,7 +39,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: node check.mjs open app
         env:
-          BOXES: ${{ inputs.computer == 'windows' && 'windows' || inputs.computer == 'macos-15-intel' && 'mac-intel' || 'mac' }} common ${{ (inputs.file == 'make' || inputs.file == 'keep') && 'make' || inputs.file == 'final' && (inputs.computer == 'macos-15-intel' && 'final-intel' || 'final') || '' }}
+          BOXES: ${{ inputs.computer == 'windows' && 'windows' || inputs.computer == 'macos-15-intel' && 'mac-intel' || 'mac' }} common ${{ (inputs.file == 'make' || inputs.file == 'keep') && 'make' || (inputs.file == 'final' || inputs.file == 'live' || inputs.file == 'practice') && inputs.computer != 'windows' && (inputs.computer == 'macos-15-intel' && 'final-intel' || 'final') || '' }} ${{ inputs.file == 'live' && 'live' || inputs.file == 'practice' && 'try' || '' }}
       - run: node check.mjs run app
       # Locked with the same key, so they're no use to anyone else.
       - run: node check.mjs send notes.locked notes.locked
