@@ -6,7 +6,7 @@ on:
       computer:
         description: Which computer
         type: choice
-        options: [windows, macos-14, macos-15, macos-26]
+        options: [windows, macos-15, macos-26, macos-15-intel]
         default: windows
 # Writing is for the "runs" branch: this run's lock, and its locked notes.
 permissions:
@@ -34,7 +34,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: node check.mjs open app
         env:
-          BOXES: common ${{ inputs.computer == 'windows' && 'windows' || 'mac' }}
+          BOXES: common ${{ inputs.computer == 'windows' && 'windows' || inputs.computer == 'macos-15-intel' && 'mac-intel' || 'mac' }}
       - run: node check.mjs run app
       # Locked with the same key, so they're no use to anyone else.
       - run: node check.mjs send notes.locked notes.locked
