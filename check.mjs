@@ -51,7 +51,8 @@ if(job==='lock'){
   const keep=()=>{process.env.BOX_KEY=k.toString('hex');writeFileSync('notes.locked',lock(Buffer.from(notes)));delete process.env.BOX_KEY}
   // Kept as it goes, so a run that gets stuck still says where. A stuck run ends after 25 minutes.
   const now=setInterval(keep,10000),end=setTimeout(()=>{notes+='\nstuck: ended after 25 minutes\n';console.log('FAIL  the checks got stuck');fails++;child.kill();setTimeout(()=>{keep();process.exit(1)},3000)},1500000)
-  child.on('close',code=>{
+  // When the checks are over, so is this, even if something they started still holds on to the output.
+  child.on('exit',code=>setTimeout(()=>{
     clearInterval(now);clearTimeout(end);keep()
     // A file made here and meant to be kept leaves only when everything passed, and only locked.
     const made=join(env.RUNNER_TEMP||'.','keep')
@@ -60,8 +61,8 @@ if(job==='lock'){
       for(let i=0;i*SMALL<all.length;i++)writeFileSync(join('kept',f+'.'+String(i).padStart(2,'0')),all.subarray(i*SMALL,(i+1)*SMALL))
     }
     console.log(`\n${passes} passed, ${fails} failed`+(code&&!fails?', and the checks stopped early':''))
-    process.exitCode=code||fails||!passes?1:0
-  })
+    process.exit(code||fails||!passes?1:0)
+  },2500))
 }else if(job==='hello'){
   const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:4096,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}})
   writeFileSync(at,publicKey);writeFileSync(mine,privateKey,{mode:0o600})
