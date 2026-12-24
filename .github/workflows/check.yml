@@ -34,7 +34,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: node check.mjs open app
         env:
-          BOXES: common ${{ inputs.computer == 'windows' && 'windows' || inputs.computer == 'macos-15-intel' && 'mac-intel' || 'mac' }}
+          BOXES: ${{ inputs.computer == 'windows' && 'windows' || inputs.computer == 'macos-15-intel' && 'mac-intel' || 'mac' }} common
       - run: node check.mjs run app
       # Locked with the same key, so they're no use to anyone else.
       - run: node check.mjs send notes.locked notes.locked

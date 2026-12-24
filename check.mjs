@@ -47,8 +47,11 @@ if(job==='lock'){
   const child=spawn(cmd,args,{env,stdio:['ignore','pipe','pipe']});let notes='',line='',fails=0,passes=0
   child.stdout.on('data',d=>{notes+=d;line+=d;const all=line.split(/\r?\n/);line=all.pop();for(const l of all)if(/^(ok {4}|FAIL {2}|== )/.test(l)){if(l[0]==='F')fails++;if(l[0]==='o')passes++;console.log(l.replace(/[A-Za-z]:\\\S.*|\/(Users|home|private|var)\/\S.*/,'...').slice(0,160))}})
   child.stderr.on('data',d=>notes+=d)
+  const keep=()=>{process.env.BOX_KEY=k.toString('hex');writeFileSync('notes.locked',lock(Buffer.from(notes)));delete process.env.BOX_KEY}
+  // Kept as it goes, so a run that gets stuck still says where. A stuck run ends after 12 minutes.
+  const now=setInterval(keep,10000),end=setTimeout(()=>{notes+='\nstuck: ended after 12 minutes\n';console.log('FAIL  the checks got stuck');fails++;child.kill();setTimeout(()=>{keep();process.exit(1)},3000)},720000)
   child.on('close',code=>{
-    process.env.BOX_KEY=k.toString('hex');writeFileSync('notes.locked',lock(Buffer.from(notes)))
+    clearInterval(now);clearTimeout(end);keep()
     console.log(`\n${passes} passed, ${fails} failed`+(code&&!fails?', and the checks stopped early':''))
     process.exitCode=code||fails||!passes?1:0
   })
